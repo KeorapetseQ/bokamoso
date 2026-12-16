@@ -163,7 +163,7 @@ async function main() {
       const date = addDays(today, offset);
       const seed = pi * 97 + offset * 13;
       // Mid-afternoon UTC lands on the same calendar date in all demo timezones.
-      const at = offset === 0 ? new Date(now.getTime() - 30 * 60_000) : new Date(`${date}T14:${String(10 + (seed % 40)).padStart(2, "0")}:00Z`);
+      const at = offset === 0 ? new Date(now.getTime() - 30 * 60_000) : new Date(`${date}T14:${String(10 + (Math.abs(seed) % 40)).padStart(2, "0")}:00Z`);
       const perDay = p.goal[0] === "tasks" ? 2 : 1;
       for (let k = 0; k < perDay; k++) {
         checkins.push({

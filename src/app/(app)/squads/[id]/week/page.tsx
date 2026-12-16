@@ -1,3 +1,4 @@
+import { requestNow } from "@/lib/now";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
@@ -67,7 +68,7 @@ async function Week({ params }: { params: PageProps<"/squads/[id]/week">["params
   const data = await getSquad(id);
   if (!data) notFound();
 
-  const now = new Date();
+  const now = await requestNow();
   const thisWeek = startOfWeek(localDate(now, data.squad.timezone));
   const lastWeek = addDays(thisWeek, -7);
   const supabase = await createClient();

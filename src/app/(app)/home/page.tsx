@@ -1,3 +1,4 @@
+import { requestNow } from "@/lib/now";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -62,7 +63,7 @@ function RiskBanner({ stats }: { stats: PersonalStats }) {
 
 async function HomeContent({ searchParams }: { searchParams: PageProps<"/home">["searchParams"] }) {
   const profile = await requireProfile();
-  const now = new Date();
+  const now = await requestNow();
   const supabase = await createClient();
   const [activity, squads, sp, { data: nudges }] = await Promise.all([
     fetchActivity(supabase, [profile.id], historySince(now, HISTORY_DAYS)),

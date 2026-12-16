@@ -6,6 +6,7 @@ import { requireProfile } from "@/lib/auth";
 import { getSquad } from "@/lib/data/squads";
 import { createClient } from "@/lib/supabase/server";
 import { minutesAgoIso } from "@/lib/time-ago";
+import { io } from "next/cache";
 import { RoomStage } from "./room-stage";
 
 export const metadata: Metadata = { title: "Study room" };
@@ -17,6 +18,7 @@ async function Room({ params }: { params: PageProps<"/squads/[id]/room">["params
   if (!data) notFound();
 
   const supabase = await createClient();
+  await io(); // the "who is live" cutoff below reads the clock
   const [{ data: timer }, { data: live }] = await Promise.all([
     supabase.from("room_timers").select("*").eq("squad_id", id).maybeSingle(),
     supabase

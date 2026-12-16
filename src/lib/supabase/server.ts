@@ -1,5 +1,6 @@
 import "server-only";
 import { createServerClient } from "@supabase/ssr";
+import { io } from "next/cache";
 import { cookies } from "next/headers";
 import type { Database } from "@/lib/database.types";
 import { env, isSupabaseConfigured } from "@/lib/env";
@@ -8,6 +9,8 @@ import { env, isSupabaseConfigured } from "@/lib/env";
 export async function createClient() {
   // Read cookies first: it marks the render as request-time, so prerendering skips it.
   const cookieStore = await cookies();
+  // supabase-js reads the clock (session expiry), so keep everything after this out of prerenders.
+  await io();
   if (!isSupabaseConfigured) {
     throw new Error("Supabase is not configured: copy .env.example to .env.local and fill in your project's URL and key.");
   }

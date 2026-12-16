@@ -1,3 +1,4 @@
+import { requestNow } from "@/lib/now";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { Flame } from "@/components/flame";
@@ -15,7 +16,7 @@ export const metadata: Metadata = { title: "Badges & level" };
 async function Progress() {
   const profile = await requireProfile();
   const supabase = await createClient();
-  const now = new Date();
+  const now = await requestNow();
   const activity = await fetchActivity(supabase, [profile.id], historySince(now, HISTORY_DAYS));
   const stats = personalStats(profile, activity.get(profile.id) ?? [], now);
   const { level, streak } = stats;

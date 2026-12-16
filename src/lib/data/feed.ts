@@ -21,7 +21,7 @@ export async function getFeed(userIds: string[], viewerId: string, limit = 25): 
     .from("checkins")
     .select(
       `id, subject, minutes, note, photo_path, created_at,
-       author:profiles(id, display_name, avatar_url),
+       author:profiles!checkins_user_id_fkey(id, display_name, avatar_url),
        checkin_reactions(emoji, user_id),
        checkin_comments(id, body, created_at, author:profiles(id, display_name, avatar_url))`,
     )

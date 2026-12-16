@@ -1,3 +1,4 @@
+import { requestNow } from "@/lib/now";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
@@ -30,7 +31,7 @@ async function SquadToday({ params, searchParams }: Pick<Props, "params" | "sear
   if (!data) notFound();
   const { squad, members } = data;
 
-  const now = new Date();
+  const now = await requestNow();
   const supabase = await createClient();
   const memberIds = members.map((m) => m.profile.id);
   const [activity, { data: myNudges }] = await Promise.all([

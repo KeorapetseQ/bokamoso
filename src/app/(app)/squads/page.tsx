@@ -1,3 +1,4 @@
+import { requestNow } from "@/lib/now";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -18,7 +19,7 @@ export const metadata: Metadata = { title: "Squads" };
 async function SquadList({ searchParams }: { searchParams: PageProps<"/squads">["searchParams"] }) {
   const profile = await requireProfile();
   const [squads, sp] = await Promise.all([getMySquads(profile.id), searchParams]);
-  const now = new Date();
+  const now = await requestNow();
 
   if (squads.length === 0) {
     return (
