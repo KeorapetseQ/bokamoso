@@ -13,8 +13,13 @@ const ITEMS = [
   { href: "/profile", label: "Me", Icon: UserIcon },
 ] as const;
 
+/** Uses the current path, so it must render inside <Suspense> on dynamic routes. */
 export function BottomNav() {
-  const pathname = usePathname();
+  return <BottomNavView pathname={usePathname()} />;
+}
+
+/** Renders without reading the URL; used as the prerendered fallback. */
+export function BottomNavView({ pathname }: { pathname: string | null }) {
   return (
     <nav
       aria-label="Main"
@@ -23,7 +28,7 @@ export function BottomNav() {
     >
       <ul className="mx-auto flex max-w-lg items-end justify-around px-2 pt-1.5 pb-1">
         {ITEMS.map((item) => {
-          const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
+          const active = !!pathname && (pathname === item.href || pathname.startsWith(`${item.href}/`));
           const { Icon } = item;
           if ("primary" in item) {
             return (

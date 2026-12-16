@@ -6,10 +6,11 @@ import { env, isSupabaseConfigured } from "@/lib/env";
 
 /** Supabase client for Server Components, Server Actions and Route Handlers. Create one per request. */
 export async function createClient() {
+  // Read cookies first: it marks the render as request-time, so prerendering skips it.
+  const cookieStore = await cookies();
   if (!isSupabaseConfigured) {
     throw new Error("Supabase is not configured: copy .env.example to .env.local and fill in your project's URL and key.");
   }
-  const cookieStore = await cookies();
   return createServerClient<Database>(env.supabaseUrl, env.supabaseKey, {
     cookies: {
       getAll: () => cookieStore.getAll(),
