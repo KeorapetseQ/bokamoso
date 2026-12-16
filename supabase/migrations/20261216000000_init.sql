@@ -425,6 +425,59 @@ create table public.room_timers (
   updated_at timestamptz not null default now()
 );
 
+-- Shared Pomodoro. Changes go through this RPC so started_at is the server's clock;
+-- clients correct for their own clock drift with server_now().
+create or replace function public.set_room_timer(
+  p_squad uuid,
+  p_action text,          -- start | pause | resume | reset
+  p_phase text default 'focus',
+  p_duration_sec integer default 1500
+)
+returns public.room_timers
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  t public.room_timers;
+  v_remaining integer;
+begin
+  if not public.is_squad_member(p_squad) then
+    raise exception 'forbidden' using errcode = '42501';
+  end if;
+
+  insert into public.room_timers (squad_id) values (p_squad) on conflict (squad_id) do nothing;
+  select * into t from public.room_timers where squad_id = p_squad for update;
+
+  if p_action = 'start' then
+    if p_phase not in ('focus', 'break') then raise exception 'invalid phase'; end if;
+    update public.room_timers
+    set phase = p_phase, duration_sec = p_duration_sec, started_at = now(), paused_remaining_sec = null
+    where squad_id = p_squad returning * into t;
+  elsif p_action = 'pause' and t.started_at is not null and t.paused_remaining_sec is null then
+    v_remaining := greatest(0, t.duration_sec - floor(extract(epoch from now() - t.started_at))::int);
+    update public.room_timers set paused_remaining_sec = v_remaining
+    where squad_id = p_squad returning * into t;
+  elsif p_action = 'resume' and t.paused_remaining_sec is not null then
+    update public.room_timers
+    set started_at = now() - make_interval(secs => t.duration_sec - t.paused_remaining_sec), paused_remaining_sec = null
+    where squad_id = p_squad returning * into t;
+  elsif p_action = 'reset' then
+    update public.room_timers set phase = 'idle', started_at = null, paused_remaining_sec = null
+    where squad_id = p_squad returning * into t;
+  end if;
+
+  update public.room_timers set updated_by = auth.uid(), updated_at = now()
+  where squad_id = p_squad returning * into t;
+  return t;
+end;
+$$;
+
+create or replace function public.server_now()
+returns timestamptz
+language sql stable
+as $$ select now(); $$;
+
 -- ---------------------------------------------------------------------------
 -- Daily activity: one row per user per local day, from check-ins and room time.
 -- security_invoker means the caller's RLS applies.
@@ -516,12 +569,14 @@ create table public.push_subscriptions (
 
 create index push_subscriptions_user_idx on public.push_subscriptions (user_id);
 
--- Written only by the reminder cron (service role): one reminder per user per day.
-create table public.reminder_log (
+-- Written only by the cron job (service role), so each notification goes out once:
+-- kind 'reminder' at most once per user per local day, 'weekly' once per week (keyed by its Monday).
+create table public.notification_log (
   user_id uuid not null references public.profiles (id) on delete cascade,
+  kind text not null check (kind in ('reminder', 'weekly')),
   local_date date not null,
   sent_at timestamptz not null default now(),
-  primary key (user_id, local_date)
+  primary key (user_id, kind, local_date)
 );
 
 -- ---------------------------------------------------------------------------
@@ -539,7 +594,7 @@ alter table public.room_timers enable row level security;
 alter table public.messages enable row level security;
 alter table public.nudges enable row level security;
 alter table public.push_subscriptions enable row level security;
-alter table public.reminder_log enable row level security;
+alter table public.notification_log enable row level security;
 
 -- profiles
 create policy "profiles: read self and squadmates" on public.profiles
@@ -594,11 +649,7 @@ create policy "room_sessions: read self and squadmates" on public.room_sessions
 -- room timers
 create policy "room_timers: members read" on public.room_timers
   for select to authenticated using (public.is_squad_member(squad_id));
-create policy "room_timers: members insert" on public.room_timers
-  for insert to authenticated with check (public.is_squad_member(squad_id));
-create policy "room_timers: members update" on public.room_timers
-  for update to authenticated
-  using (public.is_squad_member(squad_id)) with check (public.is_squad_member(squad_id));
+-- (changed only through set_room_timer)
 
 -- messages
 create policy "messages: members read" on public.messages
@@ -628,7 +679,7 @@ create policy "nudges: recipient marks seen" on public.nudges
 create policy "push: own" on public.push_subscriptions
   for all to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());
 
--- reminder_log: no policies, service role only.
+-- notification_log: no policies, service role only.
 
 -- ---------------------------------------------------------------------------
 -- Grants (explicit, so the Data API works whether or not the project auto-exposes tables)

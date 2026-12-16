@@ -13,7 +13,9 @@
     "db:check": "tsx scripts/db-check.ts",
     "seed": "tsx --env-file=.env.local scripts/seed.ts",
     "vapid:generate": "web-push generate-vapid-keys",
-    "check": "npm run typecheck && npm run lint && npm test && npm run db:check"
+    "check": "npm run typecheck && npm run lint && npm test && npm run db:check",
+    "cron:dev": "node --env-file=.env.local scripts/cron-dev.mjs",
+    "icons": "node scripts/make-icons.mjs"
   },
   "dependencies": {
     "@livekit/components-react": "^2.9.26",

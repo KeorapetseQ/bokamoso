@@ -14,7 +14,7 @@
 | XP, levels, badges | Derived from history by pure functions (`src/lib/gamification`). Badges at a longest streak of 7, 30 and 100 days. |
 | Room time | `room_sessions` rows with a heartbeat each minute (`room_heartbeat` RPC). Minutes = `last_seen_at − joined_at`. Clients can't write timestamps directly. |
 | Shared Pomodoro | A `room_timers` row per squad, synced with Supabase Realtime. Clients compute the remaining time from `started_at`. |
-| Reminders | `/api/cron/reminders` (protected by `CRON_SECRET`) runs every ~10 min, finds users whose local reminder time has passed, who haven't checked in, and who haven't been reminded today, then sends a web push. |
+| Reminders | `/api/cron/reminders` (protected by `CRON_SECRET`) runs every ~10 min, finds users whose local reminder time has passed, who haven't checked in, and who haven't been reminded today (`notification_log`), then sends a web push. On Monday mornings it also sends the weekly recap. |
 | Data-light | Server Components by default, streamed behind `<Suspense>`. Photos are resized to ≤1280px JPEG on the client before upload. LiveKit JS loads only on the room page. No animation libraries. |
 
 ## Data model (Postgres / Supabase)
@@ -32,7 +32,7 @@ room_timers       squad_id(PK) · phase(idle|focus|break) · duration_sec · sta
 messages          id · squad_id · user_id · body · created_at
 nudges            id · squad_id · from_user · to_user · local_date · created_at UNIQUE(from,to,date)
 push_subscriptions id · user_id · endpoint(unique) · p256dh · auth
-reminder_log      user_id · local_date                                          PK(both)
+notification_log  user_id · kind(reminder|weekly) · local_date                   PK(all)
 ```
 
 A check-in belongs to the **user**, not to a squad, so one check-in counts for every squad they're in. Row-level security uses two `security definer` helpers: `is_squad_member(squad)` and `shares_squad_with(user)`. Joining a squad goes through the `join_squad(code)` RPC, which enforces the 20-member cap.

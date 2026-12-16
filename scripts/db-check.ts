@@ -169,8 +169,18 @@ async function main() {
   const act = await as<{ user_id: string; checkins: number; room_minutes: number }>(U.ben, `select * from public.daily_activity where user_id = $1 and local_date = (now() at time zone 'Africa/Johannesburg')::date`, [U.ana]);
   check("daily_activity aggregates room minutes for squadmates", act[0]?.room_minutes === 30, act);
   check("daily_activity hidden from outsiders", (await as(U.cat, `select * from public.daily_activity`)).length === 0);
-  await as(U.ben, `insert into public.room_timers (squad_id, phase, duration_sec, started_at) values ($1, 'focus', 1500, now())`, [squad]);
-  check("outsider cannot touch timer", (await as(U.cat, `update public.room_timers set phase = 'idle' where squad_id = $1 returning squad_id`, [squad])).length === 0);
+  const [t1] = await as<{ phase: string; started_at: Date | null }>(U.ben, `select * from public.set_room_timer($1, 'start', 'focus', 1500)`, [squad]);
+  check("member starts shared timer with server time", t1.phase === "focus" && t1.started_at !== null, t1);
+  await db.query(`update public.room_timers set started_at = now() - interval '100 seconds' where squad_id = $1`, [squad]);
+  const [t2] = await as<{ paused_remaining_sec: number }>(U.ana, `select * from public.set_room_timer($1, 'pause')`, [squad]);
+  check("pause stores remaining seconds", t2.paused_remaining_sec === 1400, t2);
+  const [t3] = await as<{ paused_remaining_sec: number | null; elapsed: number }>(U.ana,
+    `select paused_remaining_sec, extract(epoch from now() - started_at)::int as elapsed from public.set_room_timer($1, 'resume')`, [squad]);
+  check("resume continues where it paused", t3.paused_remaining_sec === null && t3.elapsed === 100, t3);
+  check("outsider cannot touch timer", await fails(U.cat, `select public.set_room_timer($1, 'reset')`, [squad], "forbidden"));
+  check("timer not writable directly", await fails(U.ana, `update public.room_timers set phase = 'idle' where squad_id = $1`, [squad]) ||
+    (await as(U.ana, `update public.room_timers set phase = 'idle' where squad_id = $1 returning squad_id`, [squad])).length === 0);
+  check("server_now is callable", (await as<{ n: Date }>(U.ana, `select public.server_now() as n`))[0].n instanceof Date);
 
   console.log("\nchat");
   await as(U.ana, `insert into public.messages (squad_id, body) values ($1, 'Hello owls')`, [squad]);

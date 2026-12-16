@@ -123,7 +123,7 @@ export type Database = {
       };
       messages: {
         Row: { id: string; squad_id: string; user_id: string; body: string; created_at: string };
-        Insert: { squad_id: string; body: string; user_id?: string; created_at?: string };
+        Insert: { id?: string; squad_id: string; body: string; user_id?: string; created_at?: string };
         Update: never;
         Relationships: [
           Rel<"messages_squad_id_fkey", "squad_id", "squads">,
@@ -146,9 +146,9 @@ export type Database = {
         Update: { p256dh?: string; auth?: string; user_id?: string };
         Relationships: [];
       };
-      reminder_log: {
-        Row: { user_id: string; local_date: string; sent_at: string };
-        Insert: { user_id: string; local_date: string };
+      notification_log: {
+        Row: { user_id: string; kind: "reminder" | "weekly"; local_date: string; sent_at: string };
+        Insert: { user_id: string; kind: "reminder" | "weekly"; local_date: string };
         Update: never;
         Relationships: [];
       };
@@ -170,6 +170,11 @@ export type Database = {
       };
       start_room_session: { Args: { p_squad: string }; Returns: string };
       room_heartbeat: { Args: { p_session: string }; Returns: boolean };
+      set_room_timer: {
+        Args: { p_squad: string; p_action: "start" | "pause" | "resume" | "reset"; p_phase?: "focus" | "break"; p_duration_sec?: number };
+        Returns: Database["public"]["Tables"]["room_timers"]["Row"];
+      };
+      server_now: { Args: Record<string, never>; Returns: string };
     };
     Enums: Record<string, never>;
     CompositeTypes: Record<string, never>;

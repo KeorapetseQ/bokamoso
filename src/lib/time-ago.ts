@@ -16,3 +16,8 @@ export function formatMinutes(min: number): string {
   const m = min % 60;
   return m ? `${h}h ${m}m` : `${h}h`;
 }
+
+/** ISO timestamp for N minutes before now (for "recently active" queries). */
+export function minutesAgoIso(minutes: number): string {
+  return new Date(Date.now() - minutes * 60_000).toISOString();
+}
