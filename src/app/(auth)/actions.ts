@@ -63,8 +63,27 @@ export async function signUp(_: AuthState, formData: FormData): Promise<AuthStat
   return { message: `We sent a confirmation link to ${email}. Open it on this device to continue.` };
 }
 
+/** Asks Supabase whether the Google provider is switched on (a public endpoint). */
+async function isGoogleEnabled(): Promise<boolean> {
+  try {
+    const res = await fetch(`${env.supabaseUrl}/auth/v1/settings`, {
+      headers: { apikey: env.supabaseKey },
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!res.ok) return true; // can't tell; let Supabase decide
+    const settings = (await res.json()) as { external?: { google?: boolean } };
+    return settings.external?.google === true;
+  } catch {
+    return true;
+  }
+}
+
 export async function signInWithGoogle(formData: FormData) {
   const next = safeNext(formData.get("next"));
+  if (!(await isGoogleEnabled())) {
+    // Otherwise Supabase shows a raw "provider is not enabled" JSON page.
+    redirect(`/login?error=${encodeURIComponent("Google sign-in isn't set up yet. Please use email and password for now.")}`);
+  }
   const supabase = await createClient();
   const { data, error } = await supabase.auth.signInWithOAuth({
     provider: "google",
