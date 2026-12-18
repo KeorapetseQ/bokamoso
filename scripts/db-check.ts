@@ -182,6 +182,18 @@ async function main() {
     (await as(U.ana, `update public.room_timers set phase = 'idle' where squad_id = $1 returning squad_id`, [squad])).length === 0);
   check("server_now is callable", (await as<{ n: Date }>(U.ana, `select public.server_now() as n`))[0].n instanceof Date);
 
+  console.log("\nGoogle Meet link");
+  const meet = "https://meet.google.com/abc-defg-hij";
+  check("any member can set the Meet link", (await as<{ u: string }>(U.ben, `select public.set_meet_url($1, $2) as u`, [squad, meet]))[0].u === meet);
+  check("squadmates see the link", (await as<{ meet_url: string }>(U.ana, `select meet_url from public.squads where id = $1`, [squad]))[0]?.meet_url === meet);
+  check("outsider cannot set the link", await fails(U.cat, `select public.set_meet_url($1, $2)`, [squad, meet], "forbidden"));
+  check("anon cannot set the link", await fails(null, `select public.set_meet_url($1, $2)`, [squad, meet]));
+  check("non-Meet links rejected", await fails(U.ben, `select public.set_meet_url($1, 'https://evil.example/abc')`, [squad], "squads_meet_url_format"));
+  check("look-alike domains rejected", await fails(U.ben, `select public.set_meet_url($1, 'https://meet.google.com.evil.example/abc')`, [squad], "squads_meet_url_format"));
+  check("member cannot bypass via direct update", (await as(U.ben, `update public.squads set meet_url = null where id = $1 returning id`, [squad])).length === 0);
+  check("empty string clears the link", (await as<{ u: string | null }>(U.ana, `select public.set_meet_url($1, '  ') as u`, [squad]))[0].u === null &&
+    (await db.query<{ meet_url: string | null }>(`select meet_url from public.squads where id = $1`, [squad])).rows[0].meet_url === null);
+
   console.log("\nchat");
   await as(U.ana, `insert into public.messages (squad_id, body) values ($1, 'Hello owls')`, [squad]);
   check("members read chat", (await as(U.ben, `select id from public.messages`)).length === 1);

@@ -42,6 +42,7 @@ export type Database = {
           timezone: string;
           created_by: string;
           created_at: string;
+          meet_url: string | null;
         };
         Insert: never;
         Update: Partial<Pick<Database["public"]["Tables"]["squads"]["Row"], "name" | "emoji" | "timezone">>;
@@ -164,6 +165,7 @@ export type Database = {
       join_squad: { Args: { p_code: string }; Returns: string };
       leave_squad: { Args: { p_squad: string }; Returns: undefined };
       regenerate_invite_code: { Args: { p_squad: string }; Returns: string };
+      set_meet_url: { Args: { p_squad: string; p_url: string }; Returns: string | null };
       get_squad_preview: {
         Args: { p_code: string };
         Returns: { id: string; name: string; emoji: string; member_count: number }[];

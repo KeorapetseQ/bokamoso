@@ -1,25 +1,22 @@
 "use client";
 
-import dynamic from "next/dynamic";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { MicIcon, MicOffIcon, VideoIcon, VideoOffIcon, XIcon } from "lucide-react";
+import { useEffect, useRef, useState, useTransition } from "react";
+import { ExternalLinkIcon, PencilIcon, PlusIcon, SquareIcon, VideoIcon } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import type { Tables } from "@/lib/database.types";
+import { NEW_MEET_URL } from "@/lib/meet";
 import { getBrowserClient } from "@/lib/supabase/client";
-import { cn } from "@/lib/utils";
+import { setMeetUrl } from "../actions";
 import { Pomodoro } from "./pomodoro";
-
-const Call = dynamic(() => import("./call"), {
-  ssr: false,
-  loading: () => <div className="flex h-full items-center justify-center text-white/80">Connecting…</div>,
-});
 
 const HEARTBEAT_MS = 60_000;
 
 /**
- * Logs time in the room: starts a session on connect and extends it every minute.
- * If a beat is refused (the tab slept > 3 min), a fresh session starts, so gaps never count.
+ * Logs time in the room: starts a session when studying begins and extends it every minute
+ * while this tab stays open. If a beat is refused (the tab slept > 3 min), a fresh session
+ * starts, so gaps never count.
  */
 function useRoomTime(squadId: string, active: boolean) {
   const session = useRef<string | null>(null);
@@ -42,7 +39,7 @@ function useRoomTime(squadId: string, active: boolean) {
 
     start();
     const id = setInterval(beat, HEARTBEAT_MS);
-    // Record the last partial minute when the page is hidden or closed.
+    // Record the last partial minute when the page is hidden (e.g. switching to the Meet tab) or closed.
     const onHide = () => document.visibilityState === "hidden" && beat();
     document.addEventListener("visibilitychange", onHide);
     return () => {
@@ -55,107 +52,154 @@ function useRoomTime(squadId: string, active: boolean) {
   }, [squadId, active]);
 }
 
+function MeetLinkForm({
+  squadId,
+  current,
+  onSaved,
+  onCancel,
+}: {
+  squadId: string;
+  current: string | null;
+  onSaved: (url: string | null) => void;
+  onCancel?: () => void;
+}) {
+  const [value, setValue] = useState(current ?? "");
+  const [pending, startTransition] = useTransition();
+
+  function save(e: React.FormEvent) {
+    e.preventDefault();
+    startTransition(async () => {
+      const res = await setMeetUrl(squadId, value);
+      if (res.error) return void toast.error(res.error);
+      toast.success(res.url ? "Meet link saved for the whole squad 🎉" : "Meet link removed");
+      onSaved(res.url ?? null);
+    });
+  }
+
+  return (
+    <form onSubmit={save} className="mt-4 space-y-3 rounded-2xl bg-white/15 p-4">
+      <p className="text-sm font-bold">{current ? "Change the squad's Google Meet link" : "Set up your squad's Google Meet"}</p>
+      <ol className="space-y-2 text-sm text-white/90">
+        <li>
+          1.{" "}
+          <a href={NEW_MEET_URL} target="_blank" rel="noopener noreferrer" className="font-bold underline underline-offset-2">
+            Create a new meeting
+          </a>{" "}
+          in Google Meet and copy its link.
+        </li>
+        <li>2. Paste it here. Everyone in the squad will use the same link.</li>
+      </ol>
+      <Input
+        value={value}
+        onChange={(e) => setValue(e.target.value)}
+        placeholder="meet.google.com/abc-defg-hij"
+        aria-label="Google Meet link"
+        inputMode="url"
+        autoComplete="off"
+        className="border-white/40 bg-white text-foreground placeholder:text-muted-foreground"
+      />
+      <div className="flex gap-2">
+        <Button type="submit" disabled={pending} variant="secondary" className="flex-1 rounded-full font-black">
+          {pending ? "Saving…" : "Save link"}
+        </Button>
+        {onCancel && (
+          <Button type="button" variant="ghost" onClick={onCancel} className="rounded-full text-white hover:bg-white/15 hover:text-white">
+            Cancel
+          </Button>
+        )}
+      </div>
+    </form>
+  );
+}
+
 export function RoomStage({
   squadId,
-  squadName,
+  meetUrl: initialMeetUrl,
   timer,
   studyingNow,
 }: {
   squadId: string;
-  squadName: string;
+  meetUrl: string | null;
   timer: Tables<"room_timers"> | null;
   studyingNow: { id: string; name: string }[];
 }) {
-  const [conn, setConn] = useState<{ token: string; url: string } | null>(null);
-  const [connected, setConnected] = useState(false);
-  const [joining, setJoining] = useState(false);
-  const [video, setVideo] = useState(false); // camera off by default: saves data
-  const [audio, setAudio] = useState(true);
+  const [meetUrl, setMeetUrlState] = useState(initialMeetUrl);
+  const [editing, setEditing] = useState(false);
+  const [studying, setStudying] = useState(false);
 
-  useRoomTime(squadId, connected);
+  useRoomTime(squadId, studying);
 
-  async function join() {
-    setJoining(true);
-    try {
-      const res = await fetch("/api/livekit/token", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ squadId }),
-      });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error ?? "Couldn't join the room");
-      setConn({ token: json.token, url: json.url });
-    } catch (e) {
-      toast.error((e as Error).message);
-    } finally {
-      setJoining(false);
-    }
-  }
-
-  const leave = useCallback(() => {
-    setConn(null);
-    setConnected(false);
-  }, []);
-
-  if (conn) {
-    return (
-      <div className="fixed inset-0 z-50 flex flex-col bg-[#111]">
-        <div className="flex items-center gap-2 px-3 py-2 text-white" style={{ paddingTop: "max(0.5rem, env(safe-area-inset-top))" }}>
-          <span className="min-w-0 flex-1 truncate font-bold">📹 {squadName} study room</span>
-          {connected && <span className="rounded-full bg-success/80 px-2 py-0.5 text-xs font-bold">Counting your time ⏱️</span>}
-          <button onClick={leave} aria-label="Leave room" className="flex size-9 items-center justify-center rounded-full bg-white/15">
-            <XIcon className="size-5" />
-          </button>
-        </div>
-        <div className="px-3 pb-2">
-          <Pomodoro squadId={squadId} initial={timer} compact />
-        </div>
-        <div className="min-h-0 flex-1">
-          <Call
-            token={conn.token}
-            serverUrl={conn.url}
-            video={video}
-            audio={audio}
-            onConnected={() => setConnected(true)}
-            onLeave={leave}
-          />
-        </div>
-      </div>
-    );
-  }
+  const others = studyingNow.map((p) => p.name.split(" ")[0]);
+  const linkLabel = meetUrl?.replace("https://", "");
 
   return (
     <div className="space-y-4">
       <section className="rounded-3xl bg-gradient-to-br from-grape to-sky p-5 text-white">
-        <h2 className="text-xl font-black">Study room</h2>
+        <h2 className="flex items-center gap-2 text-xl font-black">
+          <VideoIcon className="size-5" /> Study room
+        </h2>
         <p className="mt-1 text-sm text-white/85">
-          {studyingNow.length > 0
-            ? `${studyingNow.map((p) => p.name.split(" ")[0]).join(", ")} ${studyingNow.length === 1 ? "is" : "are"} studying right now`
+          {others.length > 0
+            ? `${others.join(", ")} ${others.length === 1 ? "is" : "are"} studying right now`
             : "Nobody's here yet. Start a session and your squad will see you're in."}
         </p>
-        <div className="mt-4 flex items-center gap-2">
-          <button
-            onClick={() => setAudio((a) => !a)}
-            aria-pressed={audio}
-            aria-label={audio ? "Mic on" : "Mic off"}
-            className={cn("flex size-12 items-center justify-center rounded-full", audio ? "bg-white/25" : "bg-black/30")}
-          >
-            {audio ? <MicIcon /> : <MicOffIcon />}
-          </button>
-          <button
-            onClick={() => setVideo((v) => !v)}
-            aria-pressed={video}
-            aria-label={video ? "Camera on" : "Camera off"}
-            className={cn("flex size-12 items-center justify-center rounded-full", video ? "bg-white/25" : "bg-black/30")}
-          >
-            {video ? <VideoIcon /> : <VideoOffIcon />}
-          </button>
-          <Button onClick={join} disabled={joining} size="lg" variant="secondary" className="h-12 flex-1 rounded-full text-base font-black">
-            {joining ? "Joining…" : "Join room"}
-          </Button>
-        </div>
-        <p className="mt-3 text-xs text-white/75">
-          Camera starts off to save data. Time in the room counts toward your daily goal and streak (10+ minutes).
+
+        {!meetUrl || editing ? (
+          <MeetLinkForm
+            squadId={squadId}
+            current={meetUrl}
+            onSaved={(url) => {
+              setMeetUrlState(url);
+              setEditing(false);
+            }}
+            onCancel={meetUrl ? () => setEditing(false) : undefined}
+          />
+        ) : studying ? (
+          <div className="mt-4 space-y-3">
+            <p className="rounded-2xl bg-success/80 px-3 py-2 text-sm font-bold">
+              ⏱️ Counting your study time. Keep this tab open while you&apos;re in the call.
+            </p>
+            <div className="flex gap-2">
+              <Button asChild size="lg" variant="secondary" className="h-12 flex-1 rounded-full text-base font-black">
+                <a href={meetUrl} target="_blank" rel="noopener noreferrer">
+                  Back to Google Meet <ExternalLinkIcon />
+                </a>
+              </Button>
+              <Button
+                onClick={() => setStudying(false)}
+                size="lg"
+                variant="ghost"
+                className="h-12 rounded-full bg-black/25 font-bold text-white hover:bg-black/35 hover:text-white"
+              >
+                <SquareIcon /> Stop
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <div className="mt-4 space-y-2">
+            <Button asChild size="lg" variant="secondary" className="h-12 w-full rounded-full text-base font-black">
+              <a href={meetUrl} target="_blank" rel="noopener noreferrer" onClick={() => setStudying(true)}>
+                Join on Google Meet <ExternalLinkIcon />
+              </a>
+            </Button>
+            <button onClick={() => setStudying(true)} className="w-full text-center text-sm font-bold text-white/90 underline underline-offset-2">
+              <PlusIcon className="mr-1 inline size-4" />
+              Study here without a call
+            </button>
+          </div>
+        )}
+
+        {meetUrl && !editing && (
+          <p className="mt-3 flex items-center gap-1 text-xs text-white/75">
+            <span className="truncate">{linkLabel}</span>
+            <button onClick={() => setEditing(true)} className="inline-flex shrink-0 items-center gap-1 font-bold underline underline-offset-2">
+              <PencilIcon className="size-3" /> Change link
+            </button>
+          </p>
+        )}
+        <p className="mt-2 text-xs text-white/75">
+          The call happens in Google Meet. Your time counts toward your daily goal and streak (10+ minutes) while this tab
+          stays open. Free Google accounts end group calls after 60 minutes, so just rejoin the same link.
         </p>
       </section>
       <Pomodoro squadId={squadId} initial={timer} />

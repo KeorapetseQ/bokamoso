@@ -5,6 +5,7 @@ import { refresh } from "next/cache";
 import { z } from "zod";
 import { getProfile } from "@/lib/auth";
 import { sendPushToUser } from "@/lib/push";
+import { normalizeMeetUrl } from "@/lib/meet";
 import { REACTIONS } from "@/lib/reactions";
 import { createClient } from "@/lib/supabase/server";
 
@@ -84,4 +85,18 @@ export async function deleteComment(commentId: string): Promise<{ error?: string
   if (error) return { error: "Couldn't delete it." };
   refresh();
   return {};
+}
+
+/** Saves (or clears, with an empty string) the squad's Google Meet link. Any member may change it. */
+export async function setMeetUrl(squadId: string, input: string): Promise<{ error?: string; url?: string | null }> {
+  if (!uuid.safeParse(squadId).success) return { error: "Invalid request" };
+  const url = input.trim() === "" ? null : normalizeMeetUrl(input);
+  if (input.trim() !== "" && !url) {
+    return { error: "That doesn't look like a Google Meet link. It should look like meet.google.com/abc-defg-hij" };
+  }
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("set_meet_url", { p_squad: squadId, p_url: url ?? "" });
+  if (error) return { error: error.code === "42501" ? "Only squad members can change the link." : "Couldn't save the link." };
+  refresh();
+  return { url };
 }

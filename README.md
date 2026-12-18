@@ -1,13 +1,13 @@
 # Bokamoso 🔥
 
-*Bokamoso* is Setswana for "the future". It's a mobile-first web app where students and teammates study together in **squads**, check in every day, keep **streaks** alive (personal and squad), nudge each other, and study live in **video rooms** with a shared Pomodoro timer.
+*Bokamoso* is Setswana for "the future". It's a mobile-first web app where students and teammates study together in **squads**, check in every day, keep **streaks** alive (personal and squad), nudge each other, and study together in **Google Meet** study rooms with a shared Pomodoro timer.
 
-- **Stack:** Next.js 16 (App Router, Cache Components) · TypeScript · Tailwind 4 · shadcn/ui · Supabase (Postgres, Auth, Realtime, Storage) · LiveKit · Web Push · PWA
+- **Stack:** Next.js 16 (App Router, Cache Components) · TypeScript · Tailwind 4 · shadcn/ui · Supabase (Postgres, Auth, Realtime, Storage) · Google Meet links · Web Push · PWA
 - **Plan and data model:** [docs/PLAN.md](docs/PLAN.md)
 
 ## Quick start
 
-You need **Node 20+** and a free **Supabase** project. LiveKit and push keys are optional at first: everything else works without them.
+You need **Node 20+** and a free **Supabase** project. Push keys are optional at first: everything else works without them.
 
 ```bash
 npm install
@@ -17,7 +17,7 @@ cp .env.example .env.local      # then fill it in (see below)
 ### 1. Supabase
 
 1. Create a project at [supabase.com](https://supabase.com).
-2. **Database:** open *SQL Editor*, paste all of [`supabase/migrations/20261216000000_init.sql`](supabase/migrations/20261216000000_init.sql) and run it. (Or with the CLI: `npx supabase link --project-ref <ref>` then `npx supabase db push`. If the CLI asks for a config, run `npx supabase init` first.)
+2. **Database:** open *SQL Editor* and run each file in [`supabase/migrations/`](supabase/migrations/) in order (oldest first): paste the whole file, then click *Run*. (Or with the CLI: `npx supabase link --project-ref <ref>` then `npx supabase db push`. If the CLI asks for a config, run `npx supabase init` first.)
 3. **API keys** (*Project Settings → API Keys*) go into `.env.local`:
    - `NEXT_PUBLIC_SUPABASE_URL`
    - `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (or the legacy *anon* key)
@@ -41,13 +41,11 @@ Log in as **`demo@example.com` / `bokamoso-demo`**. Naledi hasn't checked in tod
 npm run dev          # http://localhost:3000
 ```
 
-On your phone (same Wi-Fi), open `http://<your-computer's-IP>:3000`. Camera, mic and push need HTTPS on non-localhost origins, so for full testing on a phone use a tunnel (for example `npx cloudflared tunnel --url http://localhost:3000`) or deploy.
+On your phone (same Wi-Fi), open `http://<your-computer's-IP>:3000`. Push notifications need HTTPS on non-localhost origins, so for full testing on a phone use a tunnel (for example `npx cloudflared tunnel --url http://localhost:3000`) or deploy.
 
-### 4. Live rooms (LiveKit)
+### 4. Study rooms (Google Meet)
 
-Either:
-- **LiveKit Cloud** (free tier): create a project at [cloud.livekit.io](https://cloud.livekit.io), copy the `wss://` URL, API key and secret into `NEXT_PUBLIC_LIVEKIT_URL`, `LIVEKIT_API_KEY` and `LIVEKIT_API_SECRET`.
-- **Self-hosted, local:** install [livekit-server](https://docs.livekit.io/home/self-hosting/local/) and run `livekit-server --dev`, then set `NEXT_PUBLIC_LIVEKIT_URL=ws://localhost:7880`, `LIVEKIT_API_KEY=devkey`, `LIVEKIT_API_SECRET=secret`.
+No setup or keys. In a squad's **Room** tab, any member creates a meeting in Google Meet and pastes its link once; the whole squad then uses it. **Join on Google Meet** opens the call in a new tab and starts counting study time while the Bokamoso room tab stays open (a heartbeat every minute). Free Google accounts end group calls after 60 minutes; rejoining the same link starts a new call.
 
 ### 5. Push notifications and reminders
 
@@ -91,7 +89,7 @@ On iPhone, web push works only after **Share → Add to Home Screen** (iOS 16.4+
 
 The rules live in [`src/lib/streaks`](src/lib/streaks/index.ts) as pure functions with tests.
 
-- **Active day:** at least one check-in, **or** 10+ minutes in a live room, on your **own local day** (your profile timezone). Each check-in's date is stamped by the database at insert time, so it can't be back-dated, and changing timezone later doesn't rewrite history.
+- **Active day:** at least one check-in, **or** 10+ minutes in the squad's study room (tracked while the Room tab is open), on your **own local day** (your profile timezone). Each check-in's date is stamped by the database at insert time, so it can't be back-dated, and changing timezone later doesn't rewrite history.
 - **Freezes:** 2 per calendar month, used automatically on a missed past day while you have a streak. A frozen day keeps the streak but doesn't add to it. Today is never "missed" until it's over.
 - **Warning:** if you haven't checked in and fewer than 6 hours are left in your day, home shows "your streak ends in 3h 12m" and says whether a freeze will cover you.
 - **Squad streak:** a day counts only when **every** member (who had joined by then) was active. If someone missed, the day is held when each person who missed used a freeze, and the streak breaks otherwise. Each member is judged on their own calendar day, and the squad only finalises a date once the member furthest behind (by timezone) has finished it. People who join late in the day aren't counted until the next day.
@@ -106,7 +104,7 @@ src/
   app/
     (auth)/            login, signup, server actions
     (app)/             signed-in pages with bottom nav: home, checkin, squads/[id]/{chat,room,week}, badges, profile
-    api/               push subscribe, LiveKit token, cron
+    api/               push subscribe, cron
     join/[code]/       public invite page
   components/          flame, confetti, day strip, avatars, shadcn/ui
   lib/
@@ -123,7 +121,7 @@ public/sw.js           service worker (push, offline page, static cache)
 - Pages are partially prerendered: a static shell loads at once and personal data streams in. Most HTML is 5–10 KB gzipped.
 - First visit downloads about 220 KB of gzipped JS (mostly the React/Next.js runtime). The service worker caches it, so later visits cost only the HTML.
 - Proof photos and avatars are resized in the browser (≤ 1280 px JPEG, typically 100–250 KB) before upload.
-- LiveKit (~195 KB gzipped) loads only when you tap **Join room**. The camera starts off, video uses adaptive streaming at ≤ 360p, and simulcast keeps a 180p layer for weak connections.
+- Video calls happen in Google Meet, so the app itself downloads no video code. Meet's own data saver settings apply.
 
 ## Security notes
 

@@ -32,7 +32,7 @@ async function Room({ params }: { params: PageProps<"/squads/[id]/room">["params
     .filter((m) => liveIds.has(m.profile.id))
     .map((m) => ({ id: m.profile.id, name: m.profile.display_name }));
 
-  return <RoomStage squadId={id} squadName={data.squad.name} timer={timer} studyingNow={studyingNow} />;
+  return <RoomStage squadId={id} meetUrl={data.squad.meet_url} timer={timer} studyingNow={studyingNow} />;
 }
 
 export default function RoomPage({ params }: PageProps<"/squads/[id]/room">) {

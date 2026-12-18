@@ -15,7 +15,7 @@
 | Room time | `room_sessions` rows with a heartbeat each minute (`room_heartbeat` RPC). Minutes = `last_seen_at − joined_at`. Clients can't write timestamps directly. |
 | Shared Pomodoro | A `room_timers` row per squad, synced with Supabase Realtime. Clients compute the remaining time from `started_at`. |
 | Reminders | `/api/cron/reminders` (protected by `CRON_SECRET`) runs every ~10 min, finds users whose local reminder time has passed, who haven't checked in, and who haven't been reminded today (`notification_log`), then sends a web push. On Monday mornings it also sends the weekly recap. |
-| Data-light | Server Components by default, streamed behind `<Suspense>`. Photos are resized to ≤1280px JPEG on the client before upload. LiveKit JS loads only on the room page. No animation libraries. |
+| Data-light | Server Components by default, streamed behind `<Suspense>`. Photos are resized to ≤1280px JPEG on the client before upload. Calls run in Google Meet, so the app ships no video code. No animation libraries. |
 
 ## Data model (Postgres / Supabase)
 
@@ -49,7 +49,7 @@ A check-in belongs to the **user**, not to a squad, so one check-in counts for e
 | `/squads/new`, `/squads/join`, `/join/[code]` | Create a squad or join by code or link |
 | `/squads/[id]` | Squad streak, today's board (who's in and who's out, with nudges), feed with reactions and comments |
 | `/squads/[id]/chat` | Real-time chat |
-| `/squads/[id]/room` | LiveKit room and shared Pomodoro |
+| `/squads/[id]/room` | Squad's Google Meet link, study-time tracking and shared Pomodoro |
 | `/squads/[id]/week` | Weekly recap and leaderboard |
 | `/profile` | Settings, badges, level, notifications, theme |
 
@@ -66,5 +66,5 @@ Each step is checked (typecheck, lint, unit tests, build, smoke test) before the
 7. Gamification: XP, levels, badges, weekly leaderboard and recap
 8. Accountability: nudges, web push, scheduled reminders
 9. Squad chat (Realtime)
-10. Live rooms (LiveKit) with Pomodoro and room-time tracking
+10. Study rooms (Google Meet link, replacing LiveKit on 2026-12-19) with Pomodoro and room-time tracking
 11. PWA (manifest, service worker, icons), seed data, README
