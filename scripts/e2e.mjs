@@ -185,15 +185,25 @@ try {
     await a.page.getByRole("link", { name: /Join on Google Meet/ }).waitFor();
     const href = await a.page.getByRole("link", { name: /Join on Google Meet/ }).getAttribute("href");
     if (href !== "https://meet.google.com/abc-defg-hij") throw new Error(`link was ${href}`);
+    await expectText(a.page, "Meeting code");
+    await a.page.getByText("abc-defg-hij", { exact: true }).waitFor();
     await b.page.goto(`${squadUrl}/room`);
     await b.page.getByRole("link", { name: /Join on Google Meet/ }).waitFor();
   });
 
-  await step("room: Join opens Meet in a new tab and starts counting time", async () => {
-    const [popup] = await Promise.all([
+  // The server action's reply to announceMeetStart, e.g. {"notified":true}.
+  const meetAnnouncement = (page) =>
+    page
+      .waitForResponse(async (r) => r.request().method() === "POST" && !!r.request().headers()["next-action"] && (await r.text()).includes('"notified"'))
+      .then(async (r) => (await r.text()).includes('"notified":true'));
+
+  await step("room: Join opens Meet in a new tab, counts time and notifies the squad", async () => {
+    const [popup, notified] = await Promise.all([
       a.page.context().waitForEvent("page"),
+      meetAnnouncement(a.page),
       a.page.getByRole("link", { name: /Join on Google Meet/ }).click(),
     ]);
+    if (!notified) throw new Error("starting the call did not notify the squad");
     if (!popup.url().includes("meet.google.com") && !(await popup.waitForURL(/google\.com/, { timeout: 15_000 }).then(() => true).catch(() => false)))
       throw new Error(`popup went to ${popup.url()}`);
     await popup.close();
@@ -207,6 +217,16 @@ try {
   await step("room: B sees A studying now", async () => {
     await b.page.reload();
     await expectText(b.page, /Ayanda is studying right now/);
+  });
+
+  await step("room: B joining a call that's already going doesn't notify again", async () => {
+    const [popup, notified] = await Promise.all([
+      b.page.context().waitForEvent("page"),
+      meetAnnouncement(b.page),
+      b.page.getByRole("link", { name: /Join on Google Meet/ }).click(),
+    ]);
+    await popup.close();
+    if (notified) throw new Error("joining an ongoing call notified the squad again");
   });
 
   await step("pomodoro: A starts focus, B sees it running live", async () => {

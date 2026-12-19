@@ -1,14 +1,14 @@
 "use client";
 
 import { useEffect, useRef, useState, useTransition } from "react";
-import { ExternalLinkIcon, PencilIcon, PlusIcon, SquareIcon, VideoIcon } from "lucide-react";
+import { BellRingIcon, CheckIcon, CopyIcon, ExternalLinkIcon, PencilIcon, PlusIcon, SquareIcon, VideoIcon } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { Tables } from "@/lib/database.types";
 import { NEW_MEET_URL } from "@/lib/meet";
 import { getBrowserClient } from "@/lib/supabase/client";
-import { setMeetUrl } from "../actions";
+import { announceMeetStart, setMeetUrl } from "../actions";
 import { Pomodoro } from "./pomodoro";
 
 const HEARTBEAT_MS = 60_000;
@@ -96,7 +96,7 @@ function MeetLinkForm({
         aria-label="Google Meet link"
         inputMode="url"
         autoComplete="off"
-        className="border-white/40 bg-white text-foreground placeholder:text-muted-foreground"
+        className="h-11 rounded-xl border-white/40 bg-white font-mono text-base text-slate-900 placeholder:text-slate-400 dark:bg-white dark:text-slate-900"
       />
       <div className="flex gap-2">
         <Button type="submit" disabled={pending} variant="secondary" className="flex-1 rounded-full font-black">
@@ -130,7 +130,25 @@ export function RoomStage({
   useRoomTime(squadId, studying);
 
   const others = studyingNow.map((p) => p.name.split(" ")[0]);
-  const linkLabel = meetUrl?.replace("https://", "");
+  const meetCode = meetUrl?.replace("https://meet.google.com/", "");
+  const [copied, setCopied] = useState(false);
+
+  async function copyLink() {
+    if (!meetUrl) return;
+    try {
+      await navigator.clipboard.writeText(meetUrl);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      toast.error("Couldn't copy. Long-press the code to copy it instead.");
+    }
+  }
+
+  function startCall() {
+    setStudying(true);
+    // Fire and forget: the squad gets a push notification unless the call is already going.
+    announceMeetStart(squadId).catch(() => {});
+  }
 
   return (
     <div className="space-y-4">
@@ -178,7 +196,7 @@ export function RoomStage({
         ) : (
           <div className="mt-4 space-y-2">
             <Button asChild size="lg" variant="secondary" className="h-12 w-full rounded-full text-base font-black">
-              <a href={meetUrl} target="_blank" rel="noopener noreferrer" onClick={() => setStudying(true)}>
+              <a href={meetUrl} target="_blank" rel="noopener noreferrer" onClick={startCall}>
                 Join on Google Meet <ExternalLinkIcon />
               </a>
             </Button>
@@ -186,16 +204,34 @@ export function RoomStage({
               <PlusIcon className="mr-1 inline size-4" />
               Study here without a call
             </button>
+            <p className="flex items-center justify-center gap-1 text-xs text-white/80">
+              <BellRingIcon className="size-3.5" /> Your squad gets a notification when you start the call.
+            </p>
           </div>
         )}
 
         {meetUrl && !editing && (
-          <p className="mt-3 flex items-center gap-1 text-xs text-white/75">
-            <span className="truncate">{linkLabel}</span>
-            <button onClick={() => setEditing(true)} className="inline-flex shrink-0 items-center gap-1 font-bold underline underline-offset-2">
-              <PencilIcon className="size-3" /> Change link
-            </button>
-          </p>
+          <div className="mt-3 rounded-2xl bg-black/20 px-3 py-2.5">
+            <p className="text-xs font-bold text-white/80">Meeting code</p>
+            <div className="mt-0.5 flex items-center gap-2">
+              <span className="min-w-0 flex-1 truncate font-mono text-lg font-black tracking-wide" title={meetUrl}>
+                {meetCode}
+              </span>
+              <button
+                onClick={copyLink}
+                aria-label="Copy Meet link"
+                className="inline-flex shrink-0 items-center gap-1 rounded-full bg-white/20 px-3 py-1 text-xs font-bold hover:bg-white/30"
+              >
+                {copied ? <CheckIcon className="size-3.5" /> : <CopyIcon className="size-3.5" />} {copied ? "Copied" : "Copy"}
+              </button>
+              <button
+                onClick={() => setEditing(true)}
+                className="inline-flex shrink-0 items-center gap-1 text-xs font-bold underline underline-offset-2"
+              >
+                <PencilIcon className="size-3" /> Change
+              </button>
+            </div>
+          </div>
         )}
         <p className="mt-2 text-xs text-white/75">
           The call happens in Google Meet. Your time counts toward your daily goal and streak (10+ minutes) while this tab

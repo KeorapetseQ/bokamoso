@@ -5,8 +5,9 @@ import { refresh } from "next/cache";
 import { z } from "zod";
 import { getProfile } from "@/lib/auth";
 import { sendPushToUser } from "@/lib/push";
-import { normalizeMeetUrl } from "@/lib/meet";
+import { MEET_ANNOUNCE_COOLDOWN_MIN, normalizeMeetUrl, shouldAnnounceMeet } from "@/lib/meet";
 import { REACTIONS } from "@/lib/reactions";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
 const uuid = z.uuid();
@@ -99,4 +100,48 @@ export async function setMeetUrl(squadId: string, input: string): Promise<{ erro
   if (error) return { error: error.code === "42501" ? "Only squad members can change the link." : "Couldn't save the link." };
   refresh();
   return { url };
+}
+
+/**
+ * Called when someone opens the squad's Google Meet: notifies everyone else in the squad,
+ * unless the call is already going or this is a quick rejoin (see shouldAnnounceMeet).
+ */
+export async function announceMeetStart(squadId: string): Promise<{ notified?: boolean }> {
+  if (!uuid.safeParse(squadId).success) return {};
+  const me = await getProfile();
+  if (!me) return {};
+
+  // Read as the user, so row-level security confirms they're in this squad.
+  const supabase = await createClient();
+  const { data: squad } = await supabase.from("squads").select("name, meet_url").eq("id", squadId).maybeSingle();
+  if (!squad?.meet_url) return {};
+
+  const now = new Date();
+  const since = new Date(now.getTime() - MEET_ANNOUNCE_COOLDOWN_MIN * 60_000).toISOString();
+  const { data: sessions } = await supabase
+    .from("room_sessions")
+    .select("user_id, joined_at, last_seen_at")
+    .eq("squad_id", squadId)
+    .or(`joined_at.gte.${since},last_seen_at.gte.${since}`);
+  if (!shouldAnnounceMeet({ sessions: sessions ?? [], me: me.id, now })) return { notified: false };
+
+  const { data: members } = await createAdminClient()
+    .from("squad_members")
+    .select("user_id")
+    .eq("squad_id", squadId)
+    .neq("user_id", me.id);
+
+  after(() =>
+    Promise.allSettled(
+      (members ?? []).map((m) =>
+        sendPushToUser(m.user_id, {
+          title: `🎥 ${me.display_name} started a study call`,
+          body: `${squad.name} is on Google Meet now. Tap to join and your time counts toward your streak.`,
+          url: `/squads/${squadId}/room`,
+          tag: `meet-${squadId}`,
+        }),
+      ),
+    ),
+  );
+  return { notified: true };
 }
