@@ -1,0 +1,4 @@
+# Netlify build settings. Secrets live in Netlify's environment settings, never here.
+[build]
+  command = "npm run build"
+  publish = ".next"
