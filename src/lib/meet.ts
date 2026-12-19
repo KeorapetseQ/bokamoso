@@ -57,3 +57,13 @@ export function shouldAnnounceMeet({ sessions, me, now }: { sessions: RoomSessio
   }
   return true;
 }
+
+/** Realtime broadcast sent to a squad when someone starts its Google Meet. */
+export const MEET_CALL_EVENT = "call-started";
+export const meetCallsTopic = (squadId: string) => `meet-calls:${squadId}`;
+export interface MeetCallAlert {
+  squadId: string;
+  squadName: string;
+  starterId: string;
+  starterName: string;
+}

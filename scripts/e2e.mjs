@@ -198,6 +198,18 @@ try {
       .then(async (r) => (await r.text()).includes('"notified":true'));
 
   await step("room: Join opens Meet in a new tab, counts time and notifies the squad", async () => {
+    // B is elsewhere in the app; the call alert must reach them on any page.
+    // Wait until B's call listener has joined the squad's realtime channel.
+    const listening = new Promise((resolve) =>
+      b.page.on("websocket", (ws) =>
+        ws.on("framereceived", (f) => {
+          const t = String(f.payload);
+          if (t.includes("realtime:meet-calls:") && t.includes("phx_reply") && t.includes('"ok"')) resolve();
+        }),
+      ),
+    );
+    await b.page.goto(`${BASE}/squads`);
+    await Promise.race([listening, b.page.waitForTimeout(15_000)]);
     const [popup, notified] = await Promise.all([
       a.page.context().waitForEvent("page"),
       meetAnnouncement(a.page),
@@ -212,6 +224,12 @@ try {
     const aId = (await admin.from("profiles").select("id").eq("display_name", A.name).single()).data.id;
     const { data } = await admin.from("room_sessions").select("id").eq("user_id", aId);
     if (!data?.length) throw new Error("no room session recorded");
+  });
+
+  await step("room: B gets an in-app alert and can join from it", async () => {
+    await expectText(b.page, /Ayanda Test started a study call/);
+    await b.page.getByRole("button", { name: "Join" }).click();
+    await b.page.waitForURL(/\/room$/);
   });
 
   await step("room: B sees A studying now", async () => {

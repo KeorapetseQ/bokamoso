@@ -16,8 +16,8 @@ function urlBase64ToUint8Array(base64: string) {
 
 type Support = "hidden" | "ask" | "ios-install";
 
-function readSupport(): Support {
-  if (!env.vapidPublicKey || localStorage.getItem(DISMISS_KEY)) return "hidden";
+function readSupport(dismissKey: string): Support {
+  if (!env.vapidPublicKey || localStorage.getItem(dismissKey)) return "hidden";
   const standalone = window.matchMedia("(display-mode: standalone)").matches;
   const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
   if (ios && !standalone) return "ios-install"; // iOS only allows push for installed web apps
@@ -27,16 +27,25 @@ function readSupport(): Support {
 
 const noop = () => () => {};
 
-/** Invites the user to allow notifications, for reminders and nudges. */
-export function PushPrompt() {
-  const initial = useSyncExternalStore(noop, readSupport, () => "hidden" as Support);
+/** Invites the user to allow notifications, for reminders, nudges and squad calls. */
+export function PushPrompt({
+  title = "Never lose a streak by accident",
+  body = "Get your daily reminder and nudges from squadmates.",
+  dismissKey = DISMISS_KEY,
+}: {
+  title?: string;
+  body?: string;
+  /** Where "dismissed" is remembered, so different prompts can be dismissed separately. */
+  dismissKey?: string;
+} = {}) {
+  const initial = useSyncExternalStore(noop, () => readSupport(dismissKey), () => "hidden" as Support);
   const [override, setOverride] = useState<Support | null>(null);
   const [busy, setBusy] = useState(false);
   const support = override ?? initial;
   if (support === "hidden") return null;
 
   function dismiss() {
-    localStorage.setItem(DISMISS_KEY, "1");
+    localStorage.setItem(dismissKey, "1");
     setOverride("hidden");
   }
 
@@ -75,17 +84,17 @@ export function PushPrompt() {
     <section className="relative flex animate-float-up items-start gap-3 rounded-2xl border bg-card p-4">
       <BellRingIcon className="mt-0.5 size-6 shrink-0 text-primary" />
       <div className="flex-1">
-        <p className="font-black">Never lose a streak by accident</p>
+        <p className="font-black">{title}</p>
         {support === "ask" ? (
           <>
-            <p className="text-sm text-muted-foreground">Get your daily reminder and nudges from squadmates.</p>
+            <p className="text-sm text-muted-foreground">{body}</p>
             <Button size="sm" className="mt-2 rounded-full font-bold" onClick={enable} disabled={busy}>
               {busy ? "Turning on…" : "Turn on notifications"}
             </Button>
           </>
         ) : (
           <p className="text-sm text-muted-foreground">
-            On iPhone, tap <b>Share → Add to Home Screen</b>, open Bokamoso from there, and you can turn on reminders.
+            On iPhone, tap <b>Share → Add to Home Screen</b>, open Bokamoso from there, and you can turn on notifications.
           </p>
         )}
       </div>

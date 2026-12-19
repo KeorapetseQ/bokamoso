@@ -19,7 +19,7 @@ import { createClient } from "@/lib/supabase/server";
 import { formatMinutes } from "@/lib/time-ago";
 import { cn } from "@/lib/utils";
 import { CelebrationOverlay } from "./celebration-overlay";
-import { PushPrompt } from "./push-prompt";
+import { PushPrompt } from "@/components/push-prompt";
 
 export const metadata: Metadata = { title: "Home" };
 

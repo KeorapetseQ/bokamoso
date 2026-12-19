@@ -5,7 +5,7 @@ import { refresh } from "next/cache";
 import { z } from "zod";
 import { getProfile } from "@/lib/auth";
 import { sendPushToUser } from "@/lib/push";
-import { MEET_ANNOUNCE_COOLDOWN_MIN, normalizeMeetUrl, shouldAnnounceMeet } from "@/lib/meet";
+import { MEET_ANNOUNCE_COOLDOWN_MIN, MEET_CALL_EVENT, type MeetCallAlert, meetCallsTopic, normalizeMeetUrl, shouldAnnounceMeet } from "@/lib/meet";
 import { REACTIONS } from "@/lib/reactions";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
@@ -125,23 +125,33 @@ export async function announceMeetStart(squadId: string): Promise<{ notified?: b
     .or(`joined_at.gte.${since},last_seen_at.gte.${since}`);
   if (!shouldAnnounceMeet({ sessions: sessions ?? [], me: me.id, now })) return { notified: false };
 
-  const { data: members } = await createAdminClient()
+  const admin = createAdminClient();
+  const { data: members } = await admin
     .from("squad_members")
     .select("user_id")
     .eq("squad_id", squadId)
     .neq("user_id", me.id);
 
-  after(() =>
-    Promise.allSettled(
-      (members ?? []).map((m) =>
-        sendPushToUser(m.user_id, {
-          title: `🎥 ${me.display_name} started a study call`,
-          body: `${squad.name} is on Google Meet now. Tap to join and your time counts toward your streak.`,
-          url: `/squads/${squadId}/room`,
-          tag: `meet-${squadId}`,
-        }),
-      ),
-    ),
-  );
+  after(async () => {
+    // In-app banner for everyone with Bokamoso open (no permission needed)...
+    const channel = admin.channel(meetCallsTopic(squadId));
+    const live = channel.httpSend(MEET_CALL_EVENT, {
+      squadId,
+      squadName: squad.name,
+      starterId: me.id,
+      starterName: me.display_name,
+    } satisfies MeetCallAlert);
+    // ...and a push notification for everyone who turned notifications on.
+    const pushes = (members ?? []).map((m) =>
+      sendPushToUser(m.user_id, {
+        title: `🎥 ${me.display_name} started a study call`,
+        body: `${squad.name} is on Google Meet now. Tap to join and your time counts toward your streak.`,
+        url: `/squads/${squadId}/room`,
+        tag: `meet-${squadId}`,
+      }),
+    );
+    await Promise.allSettled([live, ...pushes]);
+    await admin.removeChannel(channel);
+  });
   return { notified: true };
 }

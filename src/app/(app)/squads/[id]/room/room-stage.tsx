@@ -5,6 +5,7 @@ import { BellRingIcon, CheckIcon, CopyIcon, ExternalLinkIcon, PencilIcon, PlusIc
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { PushPrompt } from "@/components/push-prompt";
 import type { Tables } from "@/lib/database.types";
 import { NEW_MEET_URL } from "@/lib/meet";
 import { getBrowserClient } from "@/lib/supabase/client";
@@ -205,7 +206,7 @@ export function RoomStage({
               Study here without a call
             </button>
             <p className="flex items-center justify-center gap-1 text-xs text-white/80">
-              <BellRingIcon className="size-3.5" /> Your squad gets a notification when you start the call.
+              <BellRingIcon className="size-3.5" /> Your squad is alerted when you start the call.
             </p>
           </div>
         )}
@@ -238,6 +239,11 @@ export function RoomStage({
           stays open. Free Google accounts end group calls after 60 minutes, so just rejoin the same link.
         </p>
       </section>
+      <PushPrompt
+        title="Know when your squad starts a call"
+        body="Get a notification when someone starts the squad's Google Meet, even with Bokamoso closed. Reminders and nudges come too."
+        dismissKey="bokamoso:push-prompt-room"
+      />
       <Pomodoro squadId={squadId} initial={timer} />
     </div>
   );
