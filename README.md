@@ -56,7 +56,8 @@ npm run vapid:generate   # paste the keys into NEXT_PUBLIC_VAPID_PUBLIC_KEY / VA
 Set `CRON_SECRET` to any long random string. Reminders and the Monday recap are sent by `GET /api/cron`, which must be called every 5–15 minutes with `Authorization: Bearer $CRON_SECRET`:
 
 - **Locally:** `npm run cron:dev` (alongside `npm run dev`).
-- **In production** with Supabase `pg_cron` (works on any host). Run this in the SQL Editor:
+- **On Netlify:** nothing to do. `netlify/functions/cron.mts` is a scheduled function that calls `/api/cron` every 10 minutes using the site's `CRON_SECRET`. Its runs are listed under the site's Logs → Functions.
+- **On any other host**, use Supabase `pg_cron`. Run this in the SQL Editor:
   ```sql
   create extension if not exists pg_cron;
   create extension if not exists pg_net;
@@ -70,6 +71,16 @@ Set `CRON_SECRET` to any long random string. Reminders and the Monday recap are 
   (Vercel Cron also works, and sends the header automatically, but needs a paid plan for sub-daily schedules.)
 
 On iPhone, web push works only after **Share → Add to Home Screen** (iOS 16.4+). The app tells users this.
+
+### 6. Deploy (Netlify)
+
+`netlify.toml` and `@netlify/plugin-nextjs` are already set up.
+
+1. `npx netlify-cli login`, then `npx netlify-cli sites:create`, then `npx netlify-cli link`.
+2. Add every variable from `.env.example` with `npx netlify-cli env:import <file>`. Set `NEXT_PUBLIC_SITE_URL` to the site's address.
+3. Run `npx netlify-cli deploy --remote --prod`. This builds on Netlify's Linux servers. Use `--remote` on Windows, because a local Windows build currently fails to bundle the middleware.
+4. In Supabase, go to **Authentication → URL Configuration**. Set **Site URL** to the site's address and add `https://YOUR-SITE/**` to **Redirect URLs**.
+5. Netlify turns on team-only visitor access for new sites. To let everyone see the live site, go to **Site configuration → Access & security → Visitor access** and limit protection to non-production deploys.
 
 ## Scripts
 
