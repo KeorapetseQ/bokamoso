@@ -6,7 +6,7 @@
 //   npm run e2e            # in another
 import { chromium } from "playwright-core";
 import { createClient } from "@supabase/supabase-js";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import sharp from "sharp";
@@ -15,6 +15,9 @@ const OUT = join(tmpdir(), "bokamoso-e2e");
 mkdirSync(OUT, { recursive: true });
 const PROOF = join(OUT, "proof.jpg");
 await sharp({ create: { width: 1600, height: 1200, channels: 3, background: { r: 240, g: 120, b: 40 } } }).jpeg().toFile(PROOF);
+
+const NOTES = join(OUT, "biology-notes.txt");
+writeFileSync(NOTES, "Biology notes, week 3.\nMitochondria are the powerhouse of the cell.\nThe secret revision word is ZEBRA-42.\n");
 
 const BASE = process.env.E2E_BASE_URL ?? "http://localhost:3000";
 const admin = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.SUPABASE_SECRET_KEY, {
@@ -277,6 +280,43 @@ try {
   await step("badges page loads", async () => {
     await a.page.goto(`${BASE}/badges`);
     await expectText(a.page, /Week Warrior/);
+  });
+
+  await step("Ask AI: tab opens the study buddy", async () => {
+    await a.page.getByRole("link", { name: "Ask AI" }).click();
+    await a.page.waitForURL(/\/ai$/);
+    await expectText(a.page, "Study buddy");
+  });
+
+  // Only when the app under test has a GEMINI_API_KEY (otherwise the page says it isn't set up).
+  const aiReady = async () => (await a.page.getByLabel("Message").count()) > 0;
+
+  await step("Ask AI: Gemini answers a question", async () => {
+    if (!(await aiReady())) return console.log("    (skipped: no GEMINI_API_KEY on this deployment)");
+    await a.page.getByLabel("Message").fill("Reply with exactly one word: PONG");
+    await a.page.getByRole("button", { name: "Send" }).click();
+    await a.page.locator('[data-role="model"]').filter({ hasText: /PONG/i }).first().waitFor({ timeout: 60_000 });
+  });
+
+  await step("Ask AI: upload a file and ask about it", async () => {
+    if (!(await aiReady())) return console.log("    (skipped: no GEMINI_API_KEY on this deployment)");
+    await a.page.getByLabel("Attach files").setInputFiles(NOTES);
+    await a.page.getByRole("button", { name: "Remove biology-notes.txt" }).waitFor();
+    // Wait for the upload to reach Gemini (the spinner goes away and Send enables).
+    await a.page.locator("form .animate-spin").waitFor({ state: "detached", timeout: 60_000 });
+    await a.page.getByLabel("Message").fill("What is the secret revision word in my notes? Reply with just the word.");
+    await a.page.getByRole("button", { name: "Send" }).click();
+    await a.page.locator('[data-role="model"]').filter({ hasText: /ZEBRA-42/ }).first().waitFor({ timeout: 90_000 });
+    // The staging copy is deleted once Gemini has the file.
+    const aId = (await admin.from("profiles").select("id").eq("display_name", A.name).single()).data.id;
+    const { data: left } = await admin.storage.from("ai-uploads").list(aId);
+    if (left?.length) throw new Error(`${left.length} staged upload(s) were not deleted`);
+  });
+
+  await step("Ask AI: chat is kept on the device after reload", async () => {
+    if (!(await aiReady())) return console.log("    (skipped: no GEMINI_API_KEY on this deployment)");
+    await a.page.reload();
+    await expectText(a.page, /ZEBRA-42/);
   });
 
   await step("log out, then log back in", async () => {

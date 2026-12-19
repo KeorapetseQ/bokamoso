@@ -2,14 +2,14 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { HomeIcon, PlusIcon, UsersIcon, UserIcon, TrophyIcon } from "lucide-react";
+import { HomeIcon, PlusIcon, SparklesIcon, UsersIcon, UserIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const ITEMS = [
   { href: "/home", label: "Home", Icon: HomeIcon },
   { href: "/squads", label: "Squads", Icon: UsersIcon },
   { href: "/checkin", label: "Check in", Icon: PlusIcon, primary: true },
-  { href: "/badges", label: "Badges", Icon: TrophyIcon },
+  { href: "/ai", label: "Ask AI", Icon: SparklesIcon },
   { href: "/profile", label: "Me", Icon: UserIcon },
 ] as const;
 

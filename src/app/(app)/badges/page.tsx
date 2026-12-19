@@ -89,7 +89,7 @@ async function Progress() {
 export default function BadgesPage() {
   return (
     <>
-      <PageHeader title="Badges & level" />
+      <PageHeader title="Badges & level" back="/profile" />
       <Suspense fallback={<Skeleton className="h-96 rounded-3xl" />}>
         <Progress />
       </Suspense>
