@@ -49,3 +49,6 @@ supabase/.branches
 
 # Local Netlify folder
 .netlify
+
+.vercel
+.env*
