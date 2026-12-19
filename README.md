@@ -56,31 +56,43 @@ npm run vapid:generate   # paste the keys into NEXT_PUBLIC_VAPID_PUBLIC_KEY / VA
 Set `CRON_SECRET` to any long random string. Reminders and the Monday recap are sent by `GET /api/cron`, which must be called every 5–15 minutes with `Authorization: Bearer $CRON_SECRET`:
 
 - **Locally:** `npm run cron:dev` (alongside `npm run dev`).
-- **On Netlify:** nothing to do. `netlify/functions/cron.mts` is a scheduled function that calls `/api/cron` every 10 minutes using the site's `CRON_SECRET`. Its runs are listed under the site's Logs → Functions.
-- **On any other host**, use Supabase `pg_cron`. Run this in the SQL Editor:
+- **In production**, Supabase's scheduler (`pg_cron` and `pg_net`) calls the job every 10 minutes. This works on any host. The secret is kept in Supabase Vault, so it never appears in the job's definition. Replace the two placeholders and run this in the SQL Editor; it is safe to run again:
   ```sql
   create extension if not exists pg_cron;
   create extension if not exists pg_net;
-  select cron.schedule('bokamoso-cron', '*/10 * * * *', $$
+
+  do $$
+  declare v_id uuid;
+  begin
+    select id into v_id from vault.secrets where name = 'bokamoso_cron_secret';
+    if v_id is null then
+      perform vault.create_secret('YOUR_CRON_SECRET', 'bokamoso_cron_secret');
+    else
+      perform vault.update_secret(v_id, 'YOUR_CRON_SECRET');
+    end if;
+  end $$;
+
+  select cron.schedule('bokamoso-cron', '*/10 * * * *', $job$
     select net.http_get(
       url := 'https://YOUR-DOMAIN/api/cron',
-      headers := jsonb_build_object('Authorization', 'Bearer YOUR_CRON_SECRET')
+      headers := jsonb_build_object('Authorization', 'Bearer ' ||
+        (select decrypted_secret from vault.decrypted_secrets where name = 'bokamoso_cron_secret')),
+      timeout_milliseconds := 30000
     );
-  $$);
+  $job$);
   ```
-  (Vercel Cron also works, and sends the header automatically, but needs a paid plan for sub-daily schedules.)
+  To check it after 10 minutes, run `select status_code, created from net._http_response order by created desc limit 5;`. Each row should show `200`. (Vercel Cron also works but needs a paid plan for anything more often than daily.)
 
 On iPhone, web push works only after **Share → Add to Home Screen** (iOS 16.4+). The app tells users this.
 
-### 6. Deploy (Netlify)
+### 6. Deploy (Vercel)
 
-`netlify.toml` and `@netlify/plugin-nextjs` are already set up.
-
-1. `npx netlify-cli login`, then `npx netlify-cli sites:create`, then `npx netlify-cli link`.
-2. Add every variable from `.env.example` with `npx netlify-cli env:import <file>`. Set `NEXT_PUBLIC_SITE_URL` to the site's address.
-3. Run `npx netlify-cli deploy --remote --prod`. This builds on Netlify's Linux servers. Use `--remote` on Windows, because a local Windows build currently fails to bundle the middleware.
-4. In Supabase, go to **Authentication → URL Configuration**. Set **Site URL** to the site's address and add `https://YOUR-SITE/**` to **Redirect URLs**.
-5. Netlify turns on team-only visitor access for new sites. To let everyone see the live site, go to **Site configuration → Access & security → Visitor access** and limit protection to non-production deploys.
+1. `npx vercel login`, then `npx vercel link`.
+2. Add every variable from `.env.example`, for example `npx vercel env add SUPABASE_SECRET_KEY production`. Set `NEXT_PUBLIC_SITE_URL` to the production address. `.vercelignore` keeps `.env.local` from being uploaded.
+3. Run `npx vercel deploy --prod`. The build runs on Vercel.
+4. In Supabase, go to **Authentication → URL Configuration**. Set **Site URL** to the production address and add `https://YOUR-SITE/**` to **Redirect URLs**.
+5. Schedule the reminder job with the SQL in section 5.
+6. Run `E2E_BASE_URL=https://YOUR-SITE npm run e2e` to test the live site.
 
 ## Scripts
 
