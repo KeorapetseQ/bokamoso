@@ -15,7 +15,8 @@
     "vapid:generate": "web-push generate-vapid-keys",
     "check": "npm run typecheck && npm run lint && npm test && npm run db:check",
     "cron:dev": "node --env-file=.env.local scripts/cron-dev.mjs",
-    "icons": "node scripts/make-icons.mjs"
+    "icons": "node scripts/make-icons.mjs",
+    "e2e": "node --env-file=.env.local scripts/e2e.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",
@@ -44,6 +45,7 @@
     "@types/web-push": "^3.6.4",
     "eslint": "^10",
     "eslint-config-next": "16.5.2",
+    "playwright-core": "^1.66.1",
     "tailwindcss": "4.3.3",
     "tsx": "^4.23.16",
     "typescript": "^5",

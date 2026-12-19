@@ -80,6 +80,7 @@ On iPhone, web push works only after **Share → Add to Home Screen** (iOS 16.4+
 | `npm run db:check` | Applies the migration to an in-memory Postgres (PGlite) and checks RLS, RPCs and triggers as different users. No Docker needed. |
 | `npm run typecheck` / `lint` | Types / ESLint |
 | `npm run check` | All of the above |
+| `npm run e2e` | Browser test of the main flows (sign-up, squads, check-in with photo, reactions, chat, study room, timer, profile) against the running app and your Supabase project. Uses your installed Edge (`E2E_BROWSER=chrome` for Chrome). Run `npm run dev` first. |
 | `npm run seed` | Recreate the demo squad |
 | `npm run cron:dev` | Call the reminder job every 5 min locally |
 | `npm run vapid:generate` | Generate web push keys |

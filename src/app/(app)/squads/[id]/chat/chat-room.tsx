@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { SendIcon } from "lucide-react";
 import { toast } from "sonner";
 import { UserAvatar } from "@/components/user-avatar";
-import { getBrowserClient } from "@/lib/supabase/client";
+import { getBrowserClient, subscribeToRows } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 
 export interface ChatMessage {
@@ -39,21 +39,33 @@ export function ChatRoom({
   const people = new Map(members.map((m) => [m.id, m]));
 
   useEffect(() => {
-    const supabase = getBrowserClient();
-    const channel = supabase
-      .channel(`chat:${squadId}`)
-      .on(
-        "postgres_changes",
-        { event: "INSERT", schema: "public", table: "messages", filter: `squad_id=eq.${squadId}` },
-        (payload) => {
-          const msg = payload.new as ChatMessage;
-          setMessages((list) => (list.some((m) => m.id === msg.id) ? list : [...list, msg]));
-        },
-      )
-      .subscribe((status) => setLive(status === "SUBSCRIBED"));
-    return () => {
-      supabase.removeChannel(channel);
-    };
+    return subscribeToRows(
+      `chat:${squadId}`,
+      "messages",
+      `squad_id=eq.${squadId}`,
+      (msg) => setMessages((list) => (list.some((m) => m.id === msg.id) ? list : [...list, msg])),
+      (status) => {
+        setLive(status === "SUBSCRIBED");
+        // Catch up on anything sent between the page render and the subscription going live.
+        if (status === "SUBSCRIBED") {
+          getBrowserClient()
+            .from("messages")
+            .select("id, user_id, body, created_at")
+            .eq("squad_id", squadId)
+            .order("created_at", { ascending: false })
+            .limit(50)
+            .then(({ data }) => {
+              if (!data?.length) return;
+              setMessages((list) => {
+                const known = new Set(list.map((m) => m.id));
+                const missed = data.filter((m) => !known.has(m.id));
+                if (!missed.length) return list;
+                return [...list, ...missed].sort((x, y) => x.created_at.localeCompare(y.created_at));
+              });
+            });
+        }
+      },
+    );
   }, [squadId]);
 
   useEffect(() => {

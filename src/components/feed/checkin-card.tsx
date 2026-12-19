@@ -132,6 +132,7 @@ export function CheckinCard({ item, viewerId }: { item: FeedItem; viewerId: stri
           onClick={() => setShowComments((s) => !s)}
           className="ml-auto flex items-center gap-1 rounded-full px-2 py-1 text-sm font-semibold text-muted-foreground hover:bg-muted"
           aria-expanded={showComments}
+          aria-label={item.comments.length ? `Comments (${item.comments.length})` : "Comments"}
         >
           <MessageCircleIcon className="size-4" />
           {item.comments.length || ""}

@@ -85,7 +85,9 @@ async function SquadToday({ params, searchParams }: Pick<Props, "params" | "sear
         </div>
         <p className={cn("mt-3 text-sm font-semibold", s.todayComplete ? "text-white" : "text-muted-foreground")}>
           {s.todayComplete
-            ? "🎉 Everyone showed up today. The squad streak grows!"
+            ? stats.activeCount < members.length
+              ? "🎉 Today counts! New members join the streak from tomorrow."
+              : "🎉 Everyone showed up today. The squad streak grows!"
             : s.waitingOn.length === 0
               ? "Check in today to get the squad streak going!"
               : s.waitingOn.length === 1

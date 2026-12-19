@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { PauseIcon, PlayIcon, RotateCcwIcon } from "lucide-react";
 import { toast } from "sonner";
 import type { Tables } from "@/lib/database.types";
-import { getBrowserClient } from "@/lib/supabase/client";
+import { getBrowserClient, subscribeToRows } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 
 type Timer = Tables<"room_timers">;
@@ -55,18 +55,21 @@ export function Pomodoro({ squadId, initial, compact }: { squadId: string; initi
     supabase.rpc("server_now").then(({ data }) => {
       if (data) setOffset(new Date(data).getTime() - (t0 + Date.now()) / 2);
     });
-    const channel = supabase
-      .channel(`timer:${squadId}`)
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "room_timers", filter: `squad_id=eq.${squadId}` },
-        (payload) => payload.new && setTimer(payload.new as Timer),
-      )
-      .subscribe();
+    const unsubscribe = subscribeToRows(`timer:${squadId}`, "room_timers", `squad_id=eq.${squadId}`, setTimer, (status) => {
+      // Catch up on a change made between the page render and the subscription going live.
+      if (status === "SUBSCRIBED") {
+        supabase
+          .from("room_timers")
+          .select("*")
+          .eq("squad_id", squadId)
+          .maybeSingle()
+          .then(({ data }) => data && setTimer(data));
+      }
+    });
     const tick = setInterval(() => setNow(Date.now()), 1000);
     return () => {
       clearInterval(tick);
-      supabase.removeChannel(channel);
+      unsubscribe();
     };
   }, [squadId]);
 
